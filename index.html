@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>NoteMap — Sổ Cọc & Điểm Thu Hàng</title>
+
+  <!-- iOS PWA Meta Tags -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="NoteMap" />
+  <meta name="theme-color" content="#0f766e" />
+  <meta name="format-detection" content="telephone=no" />
+
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+
+  <link rel="stylesheet" href="./vendor/leaflet/leaflet.css" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Top Header -->
+    <header class="app-header">
+      <div class="header-top">
+        <div class="brand">
+          <img src="./icons/icon-192.png" alt="NoteMap" class="brand-icon" />
+          <div>
+            <h1 class="brand-title">NoteMap</h1>
+            <p class="brand-sub" id="header-subtitle">Sổ cọc &amp; điểm thu hàng</p>
+          </div>
+        </div>
+        <div class="summary-pill" id="header-summary-pill">
+          <span class="summary-label">Đang cọc</span>
+          <strong class="summary-amount" id="total-active-deposit">0 đ</strong>
+          <span class="summary-count" id="total-active-count">0 điểm</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Views -->
+    <main class="app-main">
+      <!-- TAB 1: SCHEDULE / LIST -->
+      <section id="view-list" class="view active" aria-label="Lịch hẹn lấy hàng">
+        <div class="toolbar">
+          <div class="search-box">
+            <span class="search-icon" aria-hidden="true">🔍</span>
+            <input
+              id="search-input"
+              type="search"
+              placeholder="Tìm tên, SĐT, mặt hàng, chỗ đứng..."
+              autocomplete="off"
+            />
+            <button id="clear-search-btn" class="icon-clear hidden" type="button" aria-label="Xóa tìm kiếm">✕</button>
+          </div>
+          <div class="filter-chips" id="list-filter-chips" role="tablist">
+            <button class="chip active" data-filter="active" type="button">Đang chờ (<span id="count-filter-active">0</span>)</button>
+            <button class="chip" data-filter="today" type="button">Hôm nay (<span id="count-filter-today">0</span>)</button>
+            <button class="chip" data-filter="overdue" type="button">Quá hạn (<span id="count-filter-overdue">0</span>)</button>
+            <button class="chip" data-filter="done" type="button">Đã lấy (<span id="count-filter-done">0</span>)</button>
+            <button class="chip" data-filter="all" type="button">Tất cả</button>
+          </div>
+        </div>
+
+        <div id="list-container" class="list-container"></div>
+      </section>
+
+      <!-- TAB 2: MAP -->
+      <section id="view-map" class="view view-map" aria-label="Bản đồ điểm cọc">
+        <div class="map-top-overlay">
+          <div class="filter-chips map-chips" id="map-filter-chips">
+            <button class="chip active" data-map-filter="active" type="button">Đang cọc</button>
+            <button class="chip" data-map-filter="today" type="button">Hôm nay</button>
+            <button class="chip" data-map-filter="all" type="button">Tất cả</button>
+          </div>
+          <div id="map-offline-banner" class="map-offline-banner hidden">
+            Đang mất mạng: nền bản đồ có thể chưa tải, nhưng vị trí ghim &amp; chỉ đường vẫn sẵn sàng.
+          </div>
+        </div>
+
+        <div id="main-map" class="main-map"></div>
+
+        <div class="map-side-controls">
+          <button id="btn-map-my-loc" class="map-ctrl-btn" type="button" title="Vị trí của tôi">📍</button>
+          <button id="btn-map-fit-all" class="map-ctrl-btn" type="button" title="Xem tất cả điểm">🗺️</button>
+        </div>
+
+        <!-- Map Selected Card -->
+        <div id="map-preview-card" class="map-preview-card hidden"></div>
+      </section>
+
+      <!-- TAB 3: TOOLS & BACKUP -->
+      <section id="view-tools" class="view view-tools" aria-label="Sao lưu và công cụ">
+        <div class="tools-scroll">
+          <div class="card-section">
+            <h2 class="section-heading">Tổng quan tiền cọc</h2>
+            <div class="stats-grid" id="stats-grid">
+              <div class="stat-box stat-active">
+                <span class="stat-label">Đang nằm ngoài đường</span>
+                <strong class="stat-val" id="stat-active-money">0 đ</strong>
+                <span class="stat-sub" id="stat-active-items">0 điểm đang chờ</span>
+              </div>
+              <div class="stat-box stat-today">
+                <span class="stat-label">Hẹn lấy hôm nay</span>
+                <strong class="stat-val" id="stat-today-money">0 đ</strong>
+                <span class="stat-sub" id="stat-today-items">0 điểm</span>
+              </div>
+              <div class="stat-box stat-overdue">
+                <span class="stat-label">Quá hạn chưa lấy</span>
+                <strong class="stat-val" id="stat-overdue-money">0 đ</strong>
+                <span class="stat-sub" id="stat-overdue-items">0 điểm</span>
+              </div>
+              <div class="stat-box stat-done">
+                <span class="stat-label">Đã thu hàng xong</span>
+                <strong class="stat-val" id="stat-done-money">0 đ</strong>
+                <span class="stat-sub" id="stat-done-items">0 chuyến</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="card-section">
+            <h2 class="section-heading">Sao lưu &amp; Xuất sổ</h2>
+            <p class="section-desc">
+              Dữ liệu được lưu trực tiếp trên iPhone để dùng ngoại tuyến. Hãy xuất sao lưu định kỳ (gửi qua Zalo hoặc lưu iCloud Files) để không bao giờ mất sổ.
+            </p>
+            <div class="tools-actions">
+              <button id="btn-export-csv" class="btn btn-secondary btn-block" type="button">
+                📊 Xuất bảng Excel / CSV (tiếng Việt)
+              </button>
+              <button id="btn-export-json" class="btn btn-primary btn-block" type="button">
+                💾 Sao lưu toàn bộ sổ &amp; ảnh (.json)
+              </button>
+              <label class="btn btn-outline btn-block file-btn">
+                📥 Khôi phục từ file sao lưu (.json)
+                <input id="input-import-json" type="file" accept=".json,application/json" hidden />
+              </label>
+            </div>
+          </div>
+
+          <div class="card-section">
+            <h2 class="section-heading">Cài như App trên iPhone (Không cần App Store)</h2>
+            <ol class="ios-guide-list">
+              <li>Mở trang web NoteMap bằng trình duyệt <strong>Safari</strong> trên iPhone.</li>
+              <li>Chạm nút <strong>Chia sẻ (Share)</strong> ở thanh dưới cùng (biểu tượng ô vuông mũi tên lên).</li>
+              <li>Chọn <strong>Thêm vào MH chính (Add to Home Screen)</strong> → bấm <strong>Thêm</strong>.</li>
+              <li>Mở NoteMap từ icon ngoài màn hình chính để chạy toàn màn hình và cấp quyền <strong>Vị trí (GPS)</strong> khi được hỏi.</li>
+            </ol>
+          </div>
+
+          <div class="card-section">
+            <h2 class="section-heading">Dữ liệu &amp; Thử nghiệm</h2>
+            <div class="tools-actions">
+              <button id="btn-seed-demo" class="btn btn-outline btn-block" type="button">
+                ✨ Tạo 3 điểm cọc mẫu để xem thử
+              </button>
+              <button id="btn-clear-done" class="btn btn-danger-outline btn-block" type="button">
+                🧹 Xóa các đơn đã hoàn tất / đã hủy
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Floating Add Button -->
+    <button id="fab-add" class="fab-add" type="button" aria-label="Tạo note cọc mới">
+      <span class="fab-plus">+</span>
+      <span class="fab-text">Ghi cọc</span>
+    </button>
+
+    <!-- Bottom Tab Bar -->
+    <nav class="bottom-nav" aria-label="Điều hướng chính">
+      <button class="nav-btn active" data-tab="list" type="button">
+        <span class="nav-icon">📋</span>
+        <span class="nav-label">Lịch hẹn</span>
+      </button>
+      <button class="nav-btn" data-tab="map" type="button">
+        <span class="nav-icon">🗺️</span>
+        <span class="nav-label">Bản đồ</span>
+      </button>
+      <button class="nav-btn" data-tab="tools" type="button">
+        <span class="nav-icon">⚙️</span>
+        <span class="nav-label">Sao lưu</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- MODAL: CREATE / EDIT DEPOSIT -->
+  <div id="modal-form" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="form-modal-title">
+    <div class="modal-backdrop" data-close-modal="form"></div>
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2 id="form-modal-title">Ghi điểm cọc mới</h2>
+        <button class="modal-close" type="button" data-close-modal="form" aria-label="Đóng">✕</button>
+      </div>
+      <form id="deposit-form" class="modal-body">
+        <input type="hidden" id="field-id" />
+
+        <!-- GPS & Location Block -->
+        <div class="form-block gps-block">
+          <div class="gps-row">
+            <div>
+              <div class="field-label">Vị trí GPS điểm mua</div>
+              <div id="gps-status-text" class="gps-status">Chưa lấy tọa độ</div>
+            </div>
+            <div class="gps-btn-group">
+              <button id="btn-refresh-gps" class="btn btn-sm btn-secondary" type="button">📍 Lấy GPS</button>
+              <button id="btn-toggle-picker" class="btn btn-sm btn-outline" type="button">🗺️ Chọn tay</button>
+            </div>
+          </div>
+          <div id="picker-map-wrap" class="picker-map-wrap hidden">
+            <div class="picker-hint">Chạm lên bản đồ hoặc kéo ghim đỏ để chỉnh đúng chỗ lấy hàng</div>
+            <div id="picker-map" class="picker-map"></div>
+          </div>
+          <input
+            id="field-location-note"
+            type="text"
+            class="input-control mt-8"
+            placeholder="Gợi nhớ vị trí (VD: đầu hẻm 45, đối diện cây xăng...)"
+          />
+        </div>
+
+        <!-- Seller -->
+        <div class="form-row-2">
+          <div class="form-group">
+            <label class="field-label" for="field-seller">Tên người bán *</label>
+            <input id="field-seller" type="text" class="input-control" placeholder="VD: Cô Ba, A.Tùng..." required />
+          </div>
+          <div class="form-group">
+            <label class="field-label" for="field-phone">Số điện thoại</label>
+            <input id="field-phone" type="tel" inputmode="tel" class="input-control" placeholder="09xx xxx xxx" />
+          </div>
+        </div>
+
+        <!-- Item & Deposit -->
+        <div class="form-group">
+          <label class="field-label" for="field-item">Mặt hàng / Số lượng</label>
+          <input id="field-item" type="text" class="input-control" placeholder="VD: 2 bao mít, 50kg sầu riêng, tủ lạnh cũ..." />
+        </div>
+
+        <div class="form-group">
+          <label class="field-label" for="field-deposit">Số tiền đã cọc (VNĐ) *</label>
+          <input
+            id="field-deposit"
+            type="text"
+            inputmode="numeric"
+            class="input-control input-money"
+            placeholder="0"
+            required
+          />
+          <div class="quick-chips" id="quick-amount-chips">
+            <button type="button" class="mini-chip" data-amount="200000">200k</button>
+            <button type="button" class="mini-chip" data-amount="500000">500k</button>
+            <button type="button" class="mini-chip" data-amount="1000000">1 tr</button>
+            <button type="button" class="mini-chip" data-amount="2000000">2 tr</button>
+            <button type="button" class="mini-chip" data-amount="5000000">5 tr</button>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="field-label" for="field-total">Tổng tiền hàng dự kiến (tùy chọn)</label>
+          <input
+            id="field-total"
+            type="text"
+            inputmode="numeric"
+            class="input-control"
+            placeholder="Để trống nếu chưa chốt giá tổng"
+          />
+        </div>
+
+        <!-- Pickup Date & Time -->
+        <div class="form-group">
+          <label class="field-label" for="field-date">Ngày hẹn đến lấy hàng *</label>
+          <div class="quick-chips mb-8" id="quick-date-chips">
+            <button type="button" class="mini-chip" data-days="0">Hôm nay</button>
+            <button type="button" class="mini-chip" data-days="1">Ngày mai</button>
+            <button type="button" class="mini-chip" data-days="3">+3 ngày</button>
+            <button type="button" class="mini-chip" data-days="7">+1 tuần</button>
+          </div>
+          <div class="form-row-2">
+            <input id="field-date" type="date" class="input-control" required />
+            <input id="field-time" type="time" class="input-control" aria-label="Giờ hẹn (tùy chọn)" />
+          </div>
+        </div>
+
+        <!-- Photo -->
+        <div class="form-group">
+          <label class="field-label">Ảnh hàng / mặt tiền / giấy cọc</label>
+          <div class="photo-input-row">
+            <label class="btn btn-outline btn-sm file-btn">
+              📷 Chụp / Chọn ảnh
+              <input id="field-photo" type="file" accept="image/*" capture="environment" hidden />
+            </label>
+            <button id="btn-remove-photo" class="btn btn-sm btn-danger-outline hidden" type="button">Xóa ảnh</button>
+          </div>
+          <div id="photo-preview-wrap" class="photo-preview-wrap hidden">
+            <img id="photo-preview-img" alt="Ảnh xem trước" />
+          </div>
+        </div>
+
+        <!-- Note & Status -->
+        <div class="form-group">
+          <label class="field-label" for="field-note">Ghi chú thêm</label>
+          <textarea id="field-note" rows="2" class="input-control" placeholder="VD: Dặn giữ mát, mang theo bao tải..."></textarea>
+        </div>
+
+        <div class="form-group hidden" id="edit-status-group">
+          <label class="field-label" for="field-status">Trạng thái</label>
+          <select id="field-status" class="input-control">
+            <option value="active">Đang cọc (chờ lấy hàng)</option>
+            <option value="done">Đã lấy hàng xong</option>
+            <option value="cancelled">Đã hủy / Hoàn cọc</option>
+          </select>
+        </div>
+
+        <div class="modal-footer-sticky">
+          <button type="button" class="btn btn-outline" data-close-modal="form">Hủy</button>
+          <button type="submit" class="btn btn-primary btn-grow">💾 Lưu điểm cọc</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: DETAIL VIEW -->
+  <div id="modal-detail" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="detail-title">
+    <div class="modal-backdrop" data-close-modal="detail"></div>
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2 id="detail-title">Chi tiết điểm cọc</h2>
+        <button class="modal-close" type="button" data-close-modal="detail" aria-label="Đóng">✕</button>
+      </div>
+      <div id="detail-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Toast notification -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="./vendor/leaflet/leaflet.js"></script>
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>

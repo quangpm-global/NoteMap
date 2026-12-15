@@ -1,0 +1,26 @@
+{
+  "name": "NoteMap - Sổ Cọc & Điểm Thu Hàng",
+  "short_name": "NoteMap",
+  "description": "Ghi chú nhanh vị trí GPS, người bán, số tiền cọc và ngày hẹn lấy hàng khi đi thu mua.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f8fafc",
+  "theme_color": "#0f766e",
+  "lang": "vi",
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
