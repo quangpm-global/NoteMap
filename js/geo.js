@@ -7,13 +7,8 @@ export function isIOSDevice() {
   return /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 }
 
-export function getCurrentPosition(options = {}) {
+function requestPositionOnce(opts) {
   return new Promise((resolve, reject) => {
-    if (!('geolocation' in navigator)) {
-      reject(new Error('Trình duyệt không hỗ trợ định vị GPS.'));
-      return;
-    }
-
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         resolve({
@@ -22,25 +17,55 @@ export function getCurrentPosition(options = {}) {
           accuracy: Math.round(pos.coords.accuracy || 0),
         });
       },
-      (err) => {
-        if (err.code === err.PERMISSION_DENIED) {
-          reject(new Error('Bạn chưa cấp quyền Vị trí cho Safari/trình duyệt.'));
-        } else if (err.code === err.POSITION_UNAVAILABLE) {
-          reject(new Error('Không bắt được tín hiệu GPS tại đây. Hãy chọn trên bản đồ.'));
-        } else if (err.code === err.TIMEOUT) {
-          reject(new Error('Lấy GPS quá lâu. Thử lại hoặc chọn trực tiếp trên bản đồ.'));
-        } else {
-          reject(new Error('Không thể lấy vị trí hiện tại.'));
-        }
-      },
-      {
-        enableHighAccuracy: true,
-        timeout: 12000,
-        maximumAge: 15000,
-        ...options,
-      }
+      (err) => reject(err),
+      opts
     );
   });
+}
+
+export async function getCurrentPosition(options = {}) {
+  if (!('geolocation' in navigator)) {
+    throw new Error('Trình duyệt không hỗ trợ định vị GPS.');
+  }
+
+  if (typeof window !== 'undefined' && window.isSecureContext === false) {
+    throw new Error('Trang đang chạy HTTP không bảo mật nên bị chặn GPS. Hãy mở qua HTTPS (GitHub Pages).');
+  }
+
+  const highAccOpts = {
+    enableHighAccuracy: true,
+    timeout: 10000,
+    maximumAge: 15000,
+    ...options,
+  };
+
+  try {
+    return await requestPositionOnce(highAccOpts);
+  } catch (err) {
+    // Fallback to network/Wi-Fi location indoors if high-accuracy GPS times out or is unavailable
+    if (err && (err.code === 2 || err.code === 3) && highAccOpts.enableHighAccuracy) {
+      try {
+        return await requestPositionOnce({
+          enableHighAccuracy: false,
+          timeout: 10000,
+          maximumAge: 60000,
+        });
+      } catch (fallbackErr) {
+        err = fallbackErr;
+      }
+    }
+
+    if (err && err.code === 1) {
+      throw new Error('Chưa cấp quyền Vị trí. Hãy bật Dịch vụ định vị cho Safari trong Cài đặt iPhone.');
+    }
+    if (err && err.code === 2) {
+      throw new Error('Không bắt được tín hiệu GPS tại đây. Hãy bấm "Chọn tay" trên bản đồ.');
+    }
+    if (err && err.code === 3) {
+      throw new Error('Lấy GPS quá lâu. Thử lại ngoài trời hoặc bấm "Chọn tay" trên bản đồ.');
+    }
+    throw new Error('Không thể lấy vị trí hiện tại.');
+  }
 }
 
 export function haversineKm(lat1, lng1, lat2, lng2) {

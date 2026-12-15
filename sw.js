@@ -1,4 +1,4 @@
-const APP_CACHE = 'notemap-shell-v1';
+const APP_CACHE = 'notemap-shell-v2';
 const TILE_CACHE = 'notemap-tiles-v1';
 
 const APP_ASSETS = [
